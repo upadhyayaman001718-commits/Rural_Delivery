@@ -1,0 +1,30 @@
+{
+  "name": "rural-delivery-platform",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev:web": "npm run dev --workspace=apps/web",
+    "dev:api": "npm run dev --workspace=apps/api",
+    "dev": "concurrently \"npm:dev:web\" \"npm:dev:api\"",
+    "build:web": "npm run build --workspace=apps/web",
+    "build:api": "npm run build --workspace=apps/api",
+    "build": "npm run build --workspaces --if-present",
+    "lint:web": "npm run lint --workspace=apps/web",
+    "lint:api": "npm run lint --workspace=apps/api",
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck:web": "npm run typecheck --workspace=apps/web",
+    "typecheck:api": "npm run typecheck --workspace=apps/api",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "workspaces": [
+    "apps/web",
+    "apps/api",
+    "packages/database",
+    "packages/types",
+    "packages/config"
+  ],
+  "dependencies": {
+    "argon2": "^0.45.2",
+    "concurrently": "^9.1.0"
+  }
+}

@@ -1,0 +1,407 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum RoleName {
+  CUSTOMER
+  DELIVERY_AGENT
+  ADMIN
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum AvailabilityStatus {
+  OFFLINE
+  ONLINE
+  BUSY
+}
+
+enum ParcelStatus {
+  CREATED
+  IMPORT_SYNCED
+  HUB_RECEIVED
+  SORTED
+  OUT_FOR_DELIVERY
+  DELIVERED
+  FAILED_ATTEMPT
+  RESCHEDULED
+  RETURNED
+  CANCELLED
+}
+
+enum ImportMethod {
+  SMS
+  EMAIL
+  MANUAL
+  API_SYNC
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  ACCEPTED
+  COMPLETED
+  REJECTED
+  CANCELLED
+}
+
+enum ProofType {
+  SIGNATURE
+  PHOTO
+  OTP
+  ID_CHECK
+}
+
+enum RescheduleStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum NotificationType {
+  DELIVERY_UPDATE
+  AVAILABILITY_REMINDER
+  RESCHEDULE_UPDATE
+  GENERAL
+}
+
+enum ConnectionStatus {
+  CONNECTED
+  DISCONNECTED
+  EXPIRED
+  ERROR
+}
+
+// ==========================================
+// IDENTITY & AUTHENTICATION
+// ==========================================
+
+model Users {
+  id           String   @id @default(uuid())
+  name         String
+  email        String?  @unique
+  phone        String?  @unique
+  passwordHash String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  userRoles                  UserRoles[]
+  customerProfile            CustomerProfiles?
+  agentProfile               AgentProfiles?
+  Addresses                  Addresses[]
+  Parcels                    Parcels[]
+  ParcelEvents               ParcelEvents[]
+  ConnectedAccounts          ConnectedAccounts[]
+  agentAssignments           DeliveryAssignments[] @relation("AgentAssignments")
+  createdAssignments         DeliveryAssignments[] @relation("AssignmentCreator")
+  AvailabilityWindows        AvailabilityWindows[]
+  rescheduleRequests         RescheduleRequests[]  @relation("RescheduleRequester")
+  reviewedRescheduleRequests RescheduleRequests[]  @relation("RescheduleReviewer")
+  Notifications              Notifications[]
+  sessions                   UserSessions[]
+
+  @@index([email])
+  @@index([phone])
+}
+
+model Roles {
+  id        String     @id @default(uuid())
+  name      RoleName   @unique
+  userRoles UserRoles[]
+}
+
+model UserRoles {
+  userId     String
+  roleId     String
+  assignedAt DateTime @default(now())
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Roles @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@index([userId])
+  @@index([roleId])
+}
+
+model CustomerProfiles {
+  userId            String   @id
+  preferredLanguage String   @default("en")
+  createdAt         DateTime @default(now())
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model AgentProfiles {
+  userId             String             @id
+  vehicleType        String?
+  verificationStatus VerificationStatus @default(PENDING)
+  availabilityStatus AvailabilityStatus @default(OFFLINE)
+  createdAt          DateTime           @default(now())
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserSessions {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ==========================================
+// ADDRESS MANAGEMENT
+// ==========================================
+
+model Addresses {
+  id            String    @id @default(uuid())
+  userId        String
+  label         String?
+  recipientName String
+  phone         String
+  houseNumber   String
+  village       String
+  district      String
+  state         String
+  pincode       String
+  latitude      Decimal?  @db.Decimal(10, 8)
+  longitude     Decimal?  @db.Decimal(11, 8)
+  digipin       String?
+  landmark      String?
+  directions    String?
+  isDefault     Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user             Users                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parcels          Parcels[]
+  addressSnapshots ParcelAddressSnapshots[]
+
+  @@index([userId])
+  @@index([pincode])
+}
+
+// ==========================================
+// PARCEL MANAGEMENT
+// ==========================================
+
+model Parcels {
+  id                 String       @id @default(uuid())
+  userId             String
+  addressId          String?
+  platform           String
+  courierProvider    String
+  externalOrderId    String?
+  trackingId         String?
+  productName        String?
+  productImageUrl    String?
+  price              Decimal?     @db.Decimal(10, 2)
+  currency           String?      @default("INR")
+  orderDate          DateTime?
+  expectedDeliveryAt DateTime?
+  currentStatus      ParcelStatus @default(CREATED)
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  user               Users                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address            Addresses?             @relation(fields: [addressId], references: [id], onDelete: SetNull)
+  addressSnapshot    ParcelAddressSnapshots?
+  events             ParcelEvents[]
+  imports            ParcelImports[]
+  assignments        DeliveryAssignments[]
+  rescheduleRequests RescheduleRequests[]
+  notifications      Notifications[]
+
+  @@index([userId])
+  @@index([trackingId])
+  @@index([currentStatus, expectedDeliveryAt])
+}
+
+model ParcelEvents {
+  id              String       @id @default(uuid())
+  parcelId        String
+  status          ParcelStatus
+  source          String
+  description     String
+  eventTime       DateTime
+  receivedAt      DateTime     @default(now())
+  actorUserId     String?
+  externalEventId String?
+  metadata        Json?
+
+  parcel    Parcels @relation(fields: [parcelId], references: [id], onDelete: Restrict)
+  actorUser Users?  @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([parcelId])
+}
+
+model ParcelAddressSnapshots {
+  id              String   @id @default(uuid())
+  parcelId        String   @unique
+  sourceAddressId String?
+  recipientName   String
+  phone           String
+  houseNumber     String
+  village         String
+  district        String
+  state           String
+  pincode         String
+  latitude        Decimal? @db.Decimal(10, 8)
+  longitude       Decimal? @db.Decimal(11, 8)
+  digipin         String?
+  landmark        String?
+  directions      String?
+  createdAt       DateTime @default(now())
+
+  parcel        Parcels    @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  sourceAddress Addresses? @relation(fields: [sourceAddressId], references: [id], onDelete: SetNull)
+}
+
+// ==========================================
+// EXTERNAL INTEGRATIONS
+// ==========================================
+
+model ConnectedAccounts {
+  id                     String           @id @default(uuid())
+  userId                 String
+  platform               String
+  externalAccountId      String
+  accessTokenEncrypted   String
+  refreshTokenEncrypted  String?
+  expiresAt              DateTime?
+  connectionStatus       ConnectionStatus @default(CONNECTED)
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+
+  user    Users           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  imports ParcelImports[]
+
+  @@index([userId])
+}
+
+model ParcelImports {
+  id                 String       @id @default(uuid())
+  parcelId           String
+  connectedAccountId String?
+  importMethod       ImportMethod
+  externalReference  String?
+  importedAt         DateTime     @default(now())
+  metadata           Json?
+
+  parcel           Parcels            @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  connectedAccount ConnectedAccounts? @relation(fields: [connectedAccountId], references: [id], onDelete: SetNull)
+
+  @@index([parcelId])
+}
+
+// ==========================================
+// DELIVERY OPERATIONS
+// ==========================================
+
+model DeliveryAssignments {
+  id            String           @id @default(uuid())
+  parcelId      String
+  agentId       String
+  assignedBy    String?
+  status        AssignmentStatus @default(ASSIGNED)
+  attemptNumber Int              @default(1)
+  assignedAt    DateTime         @default(now())
+  acceptedAt    DateTime?
+  completedAt   DateTime?
+  notes         String?
+
+  parcel         Parcels         @relation(fields: [parcelId], references: [id], onDelete: Restrict)
+  agent          Users           @relation("AgentAssignments", fields: [agentId], references: [id], onDelete: Restrict)
+  assignedByUser Users?          @relation("AssignmentCreator", fields: [assignedBy], references: [id], onDelete: SetNull)
+  proofs         DeliveryProofs[]
+
+  @@index([parcelId])
+  @@index([agentId])
+}
+
+model DeliveryProofs {
+  id           String    @id @default(uuid())
+  assignmentId String
+  proofType    ProofType
+  proofUrl     String
+  recordedAt   DateTime  @default(now())
+  metadata     Json?
+
+  assignment DeliveryAssignments @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+
+  @@index([assignmentId])
+}
+
+// ==========================================
+// CUSTOMER COORDINATION
+// ==========================================
+
+model AvailabilityWindows {
+  id        String   @id @default(uuid())
+  userId    String
+  startTime DateTime
+  endTime   DateTime
+  timezone  String   @default("Asia/Kolkata")
+  createdAt DateTime @default(now())
+
+  user Users @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model RescheduleRequests {
+  id               String           @id @default(uuid())
+  parcelId         String
+  requestedBy      String
+  requestedStartAt DateTime
+  requestedEndAt   DateTime
+  reason           String?
+  status           RescheduleStatus @default(PENDING)
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  createdAt        DateTime         @default(now())
+
+  parcel    Parcels @relation(fields: [parcelId], references: [id], onDelete: Cascade)
+  requester Users   @relation("RescheduleRequester", fields: [requestedBy], references: [id], onDelete: Cascade)
+  reviewer  Users?  @relation("RescheduleReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([parcelId])
+  @@index([requestedBy])
+}
+
+model Notifications {
+  id        String           @id @default(uuid())
+  userId    String
+  parcelId  String?
+  title     String
+  message   String
+  type      NotificationType
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user   Users    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parcel Parcels? @relation(fields: [parcelId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([parcelId])
+}
