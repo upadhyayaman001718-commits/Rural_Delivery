@@ -32,3 +32,25 @@ export async function createSessionForUser(userId: string) {
 
   return { rawToken, expiresAt };
 }
+
+export async function revokeSessionByToken(rawToken: string): Promise<void> {
+  if (!rawToken || typeof rawToken !== "string") {
+    return;
+  }
+
+  const tokenHash = crypto.createHash("sha256").update(rawToken).digest("hex");
+
+  try {
+    await prisma.userSessions.updateMany({
+      where: {
+        tokenHash,
+        revokedAt: null,
+      },
+      data: {
+        revokedAt: new Date(),
+      },
+    });
+  } catch (error) {
+    // Safely swallow errors on logout revocation to ensure idempotency and safety
+  }
+}

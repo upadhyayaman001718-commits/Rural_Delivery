@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from "express";
 import { registerSchema, loginSchema } from "./auth.validation.js";
 import { registerUser, loginUser } from "./auth.service.js";
+import { revokeSessionByToken } from "./session.service.js";
 
 const COOKIE_NAME = "session_token";
 const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -73,6 +74,32 @@ export async function loginHandler(req: Request, res: Response, next: NextFuncti
         },
       });
     }
+    next(error);
+  }
+}
+
+export async function logoutHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const token = req.cookies?.[COOKIE_NAME];
+
+    if (token && typeof token === "string") {
+      await revokeSessionByToken(token);
+    }
+
+    const isProduction = process.env.NODE_ENV === "production";
+
+    res.clearCookie(COOKIE_NAME, {
+      httpOnly: true,
+      secure: isProduction,
+      sameSite: "lax",
+      path: "/",
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Logged out successfully",
+    });
+  } catch (error) {
     next(error);
   }
 }

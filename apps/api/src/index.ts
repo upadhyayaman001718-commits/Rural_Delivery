@@ -8,6 +8,17 @@ const startServer = async () => {
     await prisma.$connect();
     console.log("📦 Connected to PostgreSQL successfully via Prisma");
 
+    // Ensure core roles exist safely without duplicates
+    const roleNames = ["CUSTOMER", "DELIVERY_AGENT", "COLLECTION_PARTNER", "ADMIN"] as const;
+    for (const name of roleNames) {
+      await prisma.roles.upsert({
+        where: { name },
+        update: {},
+        create: { name },
+      });
+    }
+    console.log("🛡️ Core roles verified/seeded successfully");
+
     const app = createApp();
     const port = env.PORT;
 
