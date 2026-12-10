@@ -16,7 +16,7 @@ export async function registerHandler(req: Request, res: Response, next: NextFun
     res.cookie(COOKIE_NAME, result.rawToken, {
       httpOnly: true,
       secure: isProduction,
-      sameSite: "lax",
+      sameSite: isProduction ? "none" : "lax",
       path: "/",
       maxAge: SESSION_MAX_AGE_MS,
     });
@@ -52,7 +52,7 @@ export async function loginHandler(req: Request, res: Response, next: NextFuncti
     res.cookie(COOKIE_NAME, result.rawToken, {
       httpOnly: true,
       secure: isProduction,
-      sameSite: "lax",
+      sameSite: isProduction ? "none" : "lax",
       path: "/",
       maxAge: SESSION_MAX_AGE_MS,
     });
@@ -91,7 +91,7 @@ export async function logoutHandler(req: Request, res: Response, next: NextFunct
     res.clearCookie(COOKIE_NAME, {
       httpOnly: true,
       secure: isProduction,
-      sameSite: "lax",
+      sameSite: isProduction ? "none" : "lax",
       path: "/",
     });
 
